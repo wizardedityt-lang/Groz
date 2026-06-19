@@ -1,201 +1,445 @@
-                                 Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
+-- // Servisler //
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
 
-   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
 
-   1. Definitions.
+-- // Değişkenler //
+local isFlying = false
+local flySpeed = 50
+local maxFlySpeed = 700
 
-      "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
+local isSpeedEnabled = false
+local walkSpeed = 50
+local maxWalkSpeed = 700
 
-      "Licensor" shall mean the copyright owner or entity authorized by
-      the copyright owner that is granting the License.
+local isInfJumpEnabled = false
 
-      "Legal Entity" shall mean the union of the acting entity and all
-      other entities that control, are controlled by, or are under common
-      control with that entity. For the purposes of this definition,
-      "control" means (i) the power, direct or indirect, to cause the
-      direction or management of such entity, whether by contract or
-      otherwise, or (ii) ownership of fifty percent (50%) or more of the
-      outstanding shares, or (iii) beneficial ownership of such entity.
+local flyLoop, speedLoop, infJumpConnection
+local eventConnections = {} -- GUI kapandığında temizlenecek bağlantılar
 
-      "You" (or "Your") shall mean an individual or Legal Entity
-      exercising permissions granted by this License.
+-- // Kick Koruması (Standart) //
+pcall(function()
+    local mt = getrawmetatable(game)
+    local oldNamecall = mt.__namecall
+    setreadonly(mt, false)
+    mt.__namecall = newcclosure(function(self, ...)
+        local method = getnamecallmethod()
+        if self == LocalPlayer and (method == "Kick" or method == "kick") then
+            warn("🛡️ Premium Hub: Kick engellendi!")
+            return nil
+        end
+        return oldNamecall(self, ...)
+    end)
+    setreadonly(mt, true)
+end)
 
-      "Source" form shall mean the preferred form for making modifications,
-      including but not limited to software source code, documentation
-      source, and configuration files.
+-- // ARAYÜZ (GUI) OLUŞTURMA //
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "PremiumMetallicHubV3"
+ScreenGui.ResetOnSpawn = false
 
-      "Object" form shall mean any form resulting from mechanical
-      transformation or translation of a Source form, including but
-      not limited to compiled object code, generated documentation,
-      and conversions to other media types.
+local success = pcall(function() ScreenGui.Parent = CoreGui end)
+if not success then ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
 
-      "Work" shall mean the work of authorship, whether in Source or
-      Object form, made available under the License, as indicated by a
-      copyright notice that is included in or attached to the work
-      (an example is provided in the Appendix below).
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 420, 0, 350)
+MainFrame.Position = UDim2.new(0.5, -210, 0.5, -175)
+MainFrame.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = false
+MainFrame.Parent = ScreenGui
 
-      "Derivative Works" shall mean any work, whether in Source or Object
-      form, that is based on (or derived from) the Work and for which the
-      editorial revisions, annotations, elaborations, or other modifications
-      represent, as a whole, an original work of authorship. For the purposes
-      of this License, Derivative Works shall not include works that remain
-      separable from, or merely link (or bind by name) to the interfaces of,
-      the Work and Derivative Works thereof.
+local MainUICorner = Instance.new("UICorner")
+MainUICorner.CornerRadius = UDim.new(0, 10)
+MainUICorner.Parent = MainFrame
 
-      "Contribution" shall mean any work of authorship, including
-      the original version of the Work and any modifications or additions
-      to that Work or Derivative Works thereof, that is intentionally
-      submitted to Licensor for inclusion in the Work by the copyright owner
-      or by an individual or Legal Entity authorized to submit on behalf of
-      the copyright owner. For the purposes of this definition, "submitted"
-      means any form of electronic, verbal, or written communication sent
-      to the Licensor or its representatives, including but not limited to
-      communication on electronic mailing lists, source code control systems,
-      and issue tracking systems that are managed by, or on behalf of, the
-      Licensor for the purpose of discussing and improving the Work, but
-      excluding communication that is conspicuously marked or otherwise
-      designated in writing by the copyright owner as "Not a Contribution."
+local MainUIStroke = Instance.new("UIStroke")
+MainUIStroke.Color = Color3.fromRGB(150, 150, 150)
+MainUIStroke.Thickness = 2
+MainUIStroke.Parent = MainFrame
 
-      "Contributor" shall mean Licensor and any individual or Legal Entity
-      on behalf of whom a Contribution has been received by Licensor and
-      subsequently incorporated within the Work.
+local MainGradient = Instance.new("UIGradient")
+MainGradient.Color = ColorSequence.new{
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(30, 30, 30)),
+    ColorSequenceKeypoint.new(0.35, Color3.fromRGB(80, 80, 80)),
+    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(120, 120, 120)),
+    ColorSequenceKeypoint.new(0.65, Color3.fromRGB(80, 80, 80)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(20, 20, 20))
+}
+MainGradient.Rotation = 45
+MainGradient.Parent = MainFrame
 
-   2. Grant of Copyright License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      copyright license to reproduce, prepare Derivative Works of,
-      publicly display, publicly perform, sublicense, and distribute the
-      Work and such Derivative Works in Source or Object form.
+-- Başlık (Menüyü sürükleme alanı)
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -50, 0, 40)
+Title.Position = UDim2.new(0, 15, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "⚡ GROZ PREMİUM"
+Title.TextColor3 = Color3.fromRGB(255, 215, 0)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 20
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Active = true
+Title.Parent = MainFrame
 
-   3. Grant of Patent License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      (except as stated in this section) patent license to make, have made,
-      use, offer to sell, sell, import, and otherwise transfer the Work,
-      where such license applies only to those patent claims licensable
-      by such Contributor that are necessarily infringed by their
-      Contribution(s) alone or by combination of their Contribution(s)
-      with the Work to which such Contribution(s) was submitted. If You
-      institute patent litigation against any entity (including a
-      cross-claim or counterclaim in a lawsuit) alleging that the Work
-      or a Contribution incorporated within the Work constitutes direct
-      or contributory patent infringement, then any patent licenses
-      granted to You under this License for that Work shall terminate
-      as of the date such litigation is filed.
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 30, 0, 30)
+CloseBtn.Position = UDim2.new(1, -40, 0, 5)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 18
+CloseBtn.Parent = MainFrame
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 8)
 
-   4. Redistribution. You may reproduce and distribute copies of the
-      Work or Derivative Works thereof in any medium, with or without
-      modifications, and in Source or Object form, provided that You
-      meet the following conditions:
+-- // KAYDIRILABİLİR ALAN (SCROLLING FRAME) //
+local ScrollFrame = Instance.new("ScrollingFrame")
+ScrollFrame.Size = UDim2.new(1, -10, 1, -50)
+ScrollFrame.Position = UDim2.new(0, 5, 0, 40)
+ScrollFrame.BackgroundTransparency = 1
+ScrollFrame.ScrollBarThickness = 6
+ScrollFrame.ScrollBarImageColor3 = Color3.fromRGB(0, 200, 255)
+ScrollFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+ScrollFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+ScrollFrame.Parent = MainFrame
 
-      (a) You must give any other recipients of the Work or
-          Derivative Works a copy of this License; and
+local UIListLayout = Instance.new("UIListLayout")
+UIListLayout.Padding = UDim.new(0, 10)
+UIListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+UIListLayout.Parent = ScrollFrame
 
-      (b) You must cause any modified files to carry prominent notices
-          stating that You changed the files; and
+-- // MODÜL VE KEYBIND OLUŞTURUCU //
+local function CreateModule(name, hasSlider, startValue, maxValue)
+    local Frame = Instance.new("Frame")
+    Frame.Size = UDim2.new(1, -20, 0, hasSlider and 85 or 50)
+    Frame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+    Frame.BackgroundTransparency = 0.4
+    Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 8)
 
-      (c) You must retain, in the Source form of any Derivative Works
-          that You distribute, all copyright, patent, trademark, and
-          attribution notices from the Source form of the Work,
-          excluding those notices that do not pertain to any part of
-          the Derivative Works; and
+    local Label = Instance.new("TextLabel")
+    Label.Size = UDim2.new(0, 150, 0, 30)
+    Label.Position = UDim2.new(0, 15, 0, 10)
+    Label.BackgroundTransparency = 1
+    Label.Text = name
+    Label.TextColor3 = Color3.fromRGB(255, 255, 255)
+    Label.Font = Enum.Font.GothamSemibold
+    Label.TextSize = 15
+    Label.TextXAlignment = Enum.TextXAlignment.Left
+    Label.Parent = Frame
 
-      (d) If the Work includes a "NOTICE" text file as part of its
-          distribution, then any Derivative Works that You distribute must
-          include a readable copy of the attribution notices contained
-          within such NOTICE file, excluding those notices that do not
-          pertain to any part of the Derivative Works, in at least one
-          of the following places: within a NOTICE text file distributed
-          as part of the Derivative Works; within the Source form or
-          documentation, if provided along with the Derivative Works; or,
-          within a display generated by the Derivative Works, if and
-          wherever such third-party notices normally appear. The contents
-          of the NOTICE file are for informational purposes only and
-          do not modify the License. You may add Your own attribution
-          notices within Derivative Works that You distribute, alongside
-          or as an addendum to the NOTICE text from the Work, provided
-          that such additional attribution notices cannot be construed
-          as modifying the License.
+    -- Tuş Atama Butonu
+    local KeybindBtn = Instance.new("TextButton")
+    KeybindBtn.Size = UDim2.new(0, 60, 0, 30)
+    KeybindBtn.Position = UDim2.new(1, -135, 0, 10)
+    KeybindBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    KeybindBtn.Text = "[ + ]"
+    KeybindBtn.TextColor3 = Color3.fromRGB(0, 200, 255)
+    KeybindBtn.Font = Enum.Font.GothamBold
+    KeybindBtn.TextSize = 13
+    KeybindBtn.Parent = Frame
+    Instance.new("UICorner", KeybindBtn).CornerRadius = UDim.new(0, 6)
 
-      You may add Your own copyright statement to Your modifications and
-      may provide additional or different license terms and conditions
-      for use, reproduction, or distribution of Your modifications, or
-      for any such Derivative Works as a whole, provided Your use,
-      reproduction, and distribution of the Work otherwise complies with
-      the conditions stated in this License.
+    -- Aç/Kapat Butonu
+    local ToggleBtn = Instance.new("TextButton")
+    ToggleBtn.Size = UDim2.new(0, 50, 0, 30)
+    ToggleBtn.Position = UDim2.new(1, -65, 0, 10)
+    ToggleBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    ToggleBtn.Text = "OFF"
+    ToggleBtn.TextColor3 = Color3.fromRGB(255, 80, 80)
+    ToggleBtn.Font = Enum.Font.GothamBold
+    ToggleBtn.TextSize = 14
+    ToggleBtn.Parent = Frame
+    Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(0, 6)
 
-   5. Submission of Contributions. Unless You explicitly state otherwise,
-      any Contribution intentionally submitted for inclusion in the Work
-      by You to the Licensor shall be under the terms and conditions of
-      this License, without any additional terms or conditions.
-      Notwithstanding the above, nothing herein shall supersede or modify
-      the terms of any separate license agreement you may have executed
-      with Licensor regarding such Contributions.
+    local SliderParts = {}
+    if hasSlider then
+        -- Slider Bar Arka Plan
+        local SBar = Instance.new("Frame")
+        SBar.Size = UDim2.new(1, -85, 0, 10)
+        SBar.Position = UDim2.new(0, 15, 0, 55)
+        SBar.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+        SBar.Active = true
+        SBar.Parent = Frame
+        Instance.new("UICorner", SBar).CornerRadius = UDim.new(1, 0)
 
-   6. Trademarks. This License does not grant permission to use the trade
-      names, trademarks, service marks, or product names of the Licensor,
-      except as required for reasonable and customary use in describing the
-      origin of the Work and reproducing the content of the NOTICE file.
+        -- Slider Dolgu
+        local SFill = Instance.new("Frame")
+        SFill.Size = UDim2.new(startValue / maxValue, 0, 1, 0)
+        SFill.BackgroundColor3 = Color3.fromRGB(0, 200, 255)
+        SFill.Parent = SBar
+        Instance.new("UICorner", SFill).CornerRadius = UDim.new(1, 0)
 
-   7. Disclaimer of Warranty. Unless required by applicable law or
-      agreed to in writing, Licensor provides the Work (and each
-      Contributor provides its Contributions) on an "AS IS" BASIS,
-      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-      implied, including, without limitation, any warranties or conditions
-      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-      PARTICULAR PURPOSE. You are solely responsible for determining the
-      appropriateness of using or redistributing the Work and assume any
-      risks associated with Your exercise of permissions under this License.
+        -- Slider Topçuk
+        local SKnob = Instance.new("Frame")
+        SKnob.Size = UDim2.new(0, 20, 0, 20)
+        SKnob.Position = UDim2.new(1, -10, 0.5, -10)
+        SKnob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        SKnob.Active = true
+        SKnob.Parent = SFill
+        Instance.new("UICorner", SKnob).CornerRadius = UDim.new(1, 0)
 
-   8. Limitation of Liability. In no event and under no legal theory,
-      whether in tort (including negligence), contract, or otherwise,
-      unless required by applicable law (such as deliberate and grossly
-      negligent acts) or agreed to in writing, shall any Contributor be
-      liable to You for damages, including any direct, indirect, special,
-      incidental, or consequential damages of any character arising as a
-      result of this License or out of the use or inability to use the
-      Work (including but not limited to damages for loss of goodwill,
-      work stoppage, computer failure or malfunction, or any and all
-      other commercial damages or losses), even if such Contributor
-      has been advised of the possibility of such damages.
+        -- Hız Kutusu
+        local SInput = Instance.new("TextBox")
+        SInput.Size = UDim2.new(0, 50, 0, 25)
+        SInput.Position = UDim2.new(1, -65, 0, 48)
+        SInput.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+        SInput.Text = tostring(startValue)
+        SInput.TextColor3 = Color3.fromRGB(0, 200, 255)
+        SInput.Font = Enum.Font.GothamBold
+        SInput.TextSize = 13
+        SInput.Parent = Frame
+        Instance.new("UICorner", SInput).CornerRadius = UDim.new(0, 6)
 
-   9. Accepting Warranty or Additional Liability. While redistributing
-      the Work or Derivative Works thereof, You may choose to offer,
-      and charge a fee for, acceptance of support, warranty, indemnity,
-      or other liability obligations and/or rights consistent with this
-      License. However, in accepting such obligations, You may act only
-      on Your own behalf and on Your sole responsibility, not on behalf
-      of any other Contributor, and only if You agree to indemnify,
-      defend, and hold each Contributor harmless for any liability
-      incurred by, or claims asserted against, such Contributor by reason
-      of your accepting any such warranty or additional liability.
+        SliderParts = {Bar = SBar, Fill = SFill, Knob = SKnob, Input = SInput}
+    end
 
-   END OF TERMS AND CONDITIONS
+    return Frame, ToggleBtn, SliderParts, KeybindBtn
+end
 
-   APPENDIX: How to apply the Apache License to your work.
+-- Modülleri Arayüze Ekleme
+local FlyMod, FlyToggle, FlySlider, FlyKey = CreateModule("Fly (Uçma)", true, flySpeed, maxFlySpeed)
+FlyMod.Parent = ScrollFrame
 
-      To apply the Apache License to your work, attach the following
-      boilerplate notice, with the fields enclosed by brackets "[]"
-      replaced with your own identifying information. (Don't include
-      the brackets!)  The text should be enclosed in the appropriate
-      comment syntax for the file format. We also recommend that a
-      file or class name and description of purpose be included on the
-      same "printed page" as the copyright notice for easier
-      identification within third-party archives.
+local SpeedMod, SpeedToggle, SpeedSlider, SpeedKey = CreateModule("WalkSpeed (Hız)", true, walkSpeed, maxWalkSpeed)
+SpeedMod.Parent = ScrollFrame
 
-   Copyright [yyyy] [name of copyright owner]
+local JumpMod, JumpToggle, _, JumpKey = CreateModule("Infinite Jump", false)
+JumpMod.Parent = ScrollFrame
 
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
+local Spacer = Instance.new("Frame")
+Spacer.Size = UDim2.new(1,0,0,10)
+Spacer.BackgroundTransparency = 1
+Spacer.Parent = ScrollFrame
 
-       http://www.apache.org/licenses/LICENSE-2.0
+-- // MENÜ SÜRÜKLEME KODU (SADECE BAŞLIK İLE ÇALIŞIR) //
+local draggingUI = false
+local dragInput, mousePos, framePos
 
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
-   limitations under the License.
+Title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        draggingUI = true
+        mousePos = input.Position
+        framePos = MainFrame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then draggingUI = false end
+        end)
+    end
+end)
+
+Title.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        dragInput = input
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and draggingUI then
+        local delta = input.Position - mousePos
+        MainFrame.Position = UDim2.new(framePos.X.Scale, framePos.X.Offset + delta.X, framePos.Y.Scale, framePos.Y.Offset + delta.Y)
+    end
+end)
+
+-- // SLIDER MANTIĞI //
+local function SetupSlider(SliderObj, maxValue, callback)
+    local sliding = false
+
+    local function startSliding(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            sliding = true
+        end
+    end
+
+    SliderObj.Knob.InputBegan:Connect(startSliding)
+    SliderObj.Bar.InputBegan:Connect(startSliding)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            sliding = false
+        end
+    end)
+
+    RunService.RenderStepped:Connect(function()
+        if sliding then
+            local mouseX = UserInputService:GetMouseLocation().X
+            local barX = SliderObj.Bar.AbsolutePosition.X
+            local barSize = SliderObj.Bar.AbsoluteSize.X
+            
+            local percentage = math.clamp((mouseX - barX) / barSize, 0, 1)
+            local val = math.floor(percentage * maxValue)
+            if val < 16 then val = 16 end 
+            
+            SliderObj.Fill.Size = UDim2.new(percentage, 0, 1, 0)
+            SliderObj.Input.Text = tostring(val)
+            callback(val)
+        end
+    end)
+
+    SliderObj.Input.FocusLost:Connect(function()
+        local num = tonumber(SliderObj.Input.Text)
+        if num then
+            local val = math.clamp(math.floor(num), 16, maxValue)
+            SliderObj.Input.Text = tostring(val)
+            SliderObj.Fill.Size = UDim2.new(val / maxValue, 0, 1, 0)
+            callback(val)
+        end
+    end)
+end
+
+SetupSlider(FlySlider, maxFlySpeed, function(val) flySpeed = val end)
+SetupSlider(SpeedSlider, maxWalkSpeed, function(val) walkSpeed = val end)
+
+
+-- // KEYBIND (TUŞ ATAMA) SİSTEMİ //
+local function SetupKeybind(KeyBtn, defaultKey, actionFunc)
+    local currentKey = defaultKey
+    local isBinding = false
+
+    if currentKey then KeyBtn.Text = "[ "..currentKey.Name.." ]" end
+
+    KeyBtn.MouseButton1Click:Connect(function()
+        isBinding = true
+        KeyBtn.Text = "..."
+        KeyBtn.TextColor3 = Color3.fromRGB(255, 255, 0)
+    end)
+
+    local conn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if isBinding then
+            if input.UserInputType == Enum.UserInputType.Keyboard then
+                if input.KeyCode == Enum.KeyCode.Backspace or input.KeyCode == Enum.KeyCode.Escape then
+                    currentKey = nil
+                    KeyBtn.Text = "[ + ]"
+                    KeyBtn.TextColor3 = Color3.fromRGB(0, 200, 255)
+                else
+                    currentKey = input.KeyCode
+                    KeyBtn.Text = "[ "..currentKey.Name.." ]"
+                    KeyBtn.TextColor3 = Color3.fromRGB(0, 200, 255)
+                end
+                isBinding = false
+            end
+        elseif currentKey and input.KeyCode == currentKey and not gameProcessed then
+            actionFunc() -- Atanan tuşa basıldığında fonksiyonu çalıştır
+        end
+    end)
+    table.insert(eventConnections, conn)
+end
+
+-- // ÖZELLİK FONKSİYONLARI //
+
+-- 1. FLY SİSTEMİ
+local function UpdateFly()
+    local char = LocalPlayer.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+    local HRP = char.HumanoidRootPart
+    local Humanoid = char:FindFirstChildOfClass("Humanoid")
+
+    if isFlying then
+        FlyToggle.Text = "ON"; FlyToggle.TextColor3 = Color3.fromRGB(80, 255, 80)
+        Humanoid.PlatformStand = true
+
+        if HRP:FindFirstChild("FlyAttachment") then HRP.FlyAttachment:Destroy() end
+        if HRP:FindFirstChild("FlyLinear") then HRP.FlyLinear:Destroy() end
+        if HRP:FindFirstChild("FlyAlign") then HRP.FlyAlign:Destroy() end
+
+        local attachment = Instance.new("Attachment", HRP); attachment.Name = "FlyAttachment"
+        local lv = Instance.new("LinearVelocity", HRP)
+        lv.Name = "FlyLinear"; lv.Attachment0 = attachment
+        lv.MaxForce = math.huge; lv.VectorVelocity = Vector3.new(0, 0, 0); lv.RelativeTo = Enum.ActuatorRelativeTo.World
+
+        local align = Instance.new("AlignOrientation", HRP)
+        align.Name = "FlyAlign"; align.Attachment0 = attachment
+        align.Mode = Enum.OrientationAlignmentMode.OneAttachment; align.MaxTorque = math.huge; align.CFrame = workspace.CurrentCamera.CFrame
+
+        flyLoop = RunService.RenderStepped:Connect(function()
+            local cam = workspace.CurrentCamera
+            align.CFrame = cam.CFrame
+
+            local moveDir = Vector3.new(0,0,0)
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + cam.CFrame.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - cam.CFrame.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + cam.CFrame.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - cam.CFrame.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir = moveDir + Vector3.new(0, 1, 0) end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then moveDir = moveDir - Vector3.new(0, 1, 0) end
+
+            if moveDir.Magnitude > 0 then moveDir = moveDir.Unit end
+            lv.VectorVelocity = moveDir * flySpeed
+        end)
+    else
+        FlyToggle.Text = "OFF"; FlyToggle.TextColor3 = Color3.fromRGB(255, 80, 80)
+        Humanoid.PlatformStand = false
+        Humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+        
+        if HRP:FindFirstChild("FlyAttachment") then HRP.FlyAttachment:Destroy() end
+        if HRP:FindFirstChild("FlyLinear") then HRP.FlyLinear:Destroy() end
+        if HRP:FindFirstChild("FlyAlign") then HRP.FlyAlign:Destroy() end
+        if flyLoop then flyLoop:Disconnect() end
+        HRP.AssemblyLinearVelocity = Vector3.new(0, 0, 0) 
+    end
+end
+
+local function ToggleFlyState() isFlying = not isFlying; UpdateFly() end
+FlyToggle.MouseButton1Click:Connect(ToggleFlyState)
+SetupKeybind(FlyKey, Enum.KeyCode.F, ToggleFlyState) -- Fly varsayılan tuşu F
+
+-- 2. WALKSPEED SİSTEMİ
+local function UpdateSpeed()
+    if isSpeedEnabled then
+        SpeedToggle.Text = "ON"; SpeedToggle.TextColor3 = Color3.fromRGB(80, 255, 80)
+        speedLoop = RunService.RenderStepped:Connect(function()
+            local char = LocalPlayer.Character
+            if char and char:FindFirstChild("Humanoid") then
+                char.Humanoid.WalkSpeed = walkSpeed
+            end
+        end)
+    else
+        SpeedToggle.Text = "OFF"; SpeedToggle.TextColor3 = Color3.fromRGB(255, 80, 80)
+        if speedLoop then speedLoop:Disconnect() end
+        local char = LocalPlayer.Character
+        if char and char:FindFirstChild("Humanoid") then char.Humanoid.WalkSpeed = 16 end
+    end
+end
+
+local function ToggleSpeedState() isSpeedEnabled = not isSpeedEnabled; UpdateSpeed() end
+SpeedToggle.MouseButton1Click:Connect(ToggleSpeedState)
+SetupKeybind(SpeedKey, Enum.KeyCode.Z, ToggleSpeedState) -- Speed varsayılan tuşu Z
+
+-- 3. INFINITE JUMP SİSTEMİ
+local function UpdateJump()
+    if isInfJumpEnabled then
+        JumpToggle.Text = "ON"; JumpToggle.TextColor3 = Color3.fromRGB(80, 255, 80)
+        infJumpConnection = UserInputService.JumpRequest:Connect(function()
+            local char = LocalPlayer.Character
+            if char and char:FindFirstChild("Humanoid") then
+                char.Humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+            end
+        end)
+    else
+        JumpToggle.Text = "OFF"; JumpToggle.TextColor3 = Color3.fromRGB(255, 80, 80)
+        if infJumpConnection then infJumpConnection:Disconnect() end
+    end
+end
+
+local function ToggleJumpState() isInfJumpEnabled = not isInfJumpEnabled; UpdateJump() end
+JumpToggle.MouseButton1Click:Connect(ToggleJumpState)
+SetupKeybind(JumpKey, nil, ToggleJumpState) -- Varsayılan tuş yok (boş gelir)
+
+-- // KAPATMA BÖLÜMÜ //
+CloseBtn.MouseButton1Click:Connect(function()
+    isFlying = false; UpdateFly()
+    isSpeedEnabled = false; UpdateSpeed()
+    isInfJumpEnabled = false; UpdateJump()
+    
+    -- Bağlanmış Keybind'ları temizle
+    for _, conn in ipairs(eventConnections) do
+        if conn then conn:Disconnect() end
+    end
+    
+    ScreenGui:Destroy()
+end)
