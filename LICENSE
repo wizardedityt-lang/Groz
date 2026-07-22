@@ -1,445 +1,108 @@
--- // Servisler //
-local Players = game:GetService("Players")
-local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
-local CoreGui = game:GetService("CoreGui")
+local player = game.Players.LocalPlayer
+local coreGui = game:GetService("CoreGui")
+local tweenService = game:GetService("TweenService")
 
-local LocalPlayer = Players.LocalPlayer
-local Mouse = LocalPlayer:GetMouse()
+-- Şık ve Havalı Ana Menü Paneli
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "PureDesyncMenu"
+screenGui.Parent = coreGui or player.PlayerGui
 
--- // Değişkenler //
-local isFlying = false
-local flySpeed = 50
-local maxFlySpeed = 700
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 180, 0, 80)
+mainFrame.Position = UDim2.new(1, -200, 0.4, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+mainFrame.BorderSizePixel = 0
+mainFrame.Parent = screenGui
 
-local isSpeedEnabled = false
-local walkSpeed = 50
-local maxWalkSpeed = 700
+local frameCorner = Instance.new("UICorner")
+frameCorner.CornerRadius = UDim.new(0, 12)
+frameCorner.Parent = mainFrame
 
-local isInfJumpEnabled = false
+local frameStroke = Instance.new("UIStroke")
+frameStroke.Color = Color3.fromRGB(60, 60, 70)
+frameStroke.Thickness = 2
+frameStroke.Parent = mainFrame
 
-local flyLoop, speedLoop, infJumpConnection
-local eventConnections = {} -- GUI kapandığında temizlenecek bağlantılar
+-- Tek ve Net Desync Butonu
+local desyncBtn = Instance.new("TextButton")
+desyncBtn.Size = UDim2.new(1, -20, 1, -20)
+desyncBtn.Position = UDim2.new(0, 10, 0, 10)
+desyncBtn.Text = "Desync: OFF"
+desyncBtn.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
+desyncBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+desyncBtn.Font = Enum.Font.GothamBold
+desyncBtn.TextSize = 16
+desyncBtn.AutoButtonColor = false
+desyncBtn.BorderSizePixel = 0
+desyncBtn.Parent = mainFrame
 
--- // Kick Koruması (Standart) //
-pcall(function()
-    local mt = getrawmetatable(game)
-    local oldNamecall = mt.__namecall
-    setreadonly(mt, false)
-    mt.__namecall = newcclosure(function(self, ...)
-        local method = getnamecallmethod()
-        if self == LocalPlayer and (method == "Kick" or method == "kick") then
-            warn("🛡️ Premium Hub: Kick engellendi!")
-            return nil
-        end
-        return oldNamecall(self, ...)
-    end)
-    setreadonly(mt, true)
-end)
+local btnCorner = Instance.new("UICorner")
+btnCorner.CornerRadius = UDim.new(0, 8)
+btnCorner.Parent = desyncBtn
 
--- // ARAYÜZ (GUI) OLUŞTURMA //
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "PremiumMetallicHubV3"
-ScreenGui.ResetOnSpawn = false
+local btnStroke = Instance.new("UIStroke")
+btnStroke.Color = Color3.fromRGB(80, 80, 90)
+btnStroke.Thickness = 1.5
+btnStroke.Parent = desyncBtn
 
-local success = pcall(function() ScreenGui.Parent = CoreGui end)
-if not success then ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
-
-local MainFrame = Instance.new("Frame")
-MainFrame.Size = UDim2.new(0, 420, 0, 350)
-MainFrame.Position = UDim2.new(0.5, -210, 0.5, -175)
-MainFrame.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-MainFrame.BorderSizePixel = 0
-MainFrame.Active = true
-MainFrame.Draggable = false
-MainFrame.Parent = ScreenGui
-
-local MainUICorner = Instance.new("UICorner")
-MainUICorner.CornerRadius = UDim.new(0, 10)
-MainUICorner.Parent = MainFrame
-
-local MainUIStroke = Instance.new("UIStroke")
-MainUIStroke.Color = Color3.fromRGB(150, 150, 150)
-MainUIStroke.Thickness = 2
-MainUIStroke.Parent = MainFrame
-
-local MainGradient = Instance.new("UIGradient")
-MainGradient.Color = ColorSequence.new{
-    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(30, 30, 30)),
-    ColorSequenceKeypoint.new(0.35, Color3.fromRGB(80, 80, 80)),
-    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(120, 120, 120)),
-    ColorSequenceKeypoint.new(0.65, Color3.fromRGB(80, 80, 80)),
-    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(20, 20, 20))
-}
-MainGradient.Rotation = 45
-MainGradient.Parent = MainFrame
-
--- Başlık (Menüyü sürükleme alanı)
-local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, -50, 0, 40)
-Title.Position = UDim2.new(0, 15, 0, 0)
-Title.BackgroundTransparency = 1
-Title.Text = "⚡ GROZ PREMİUM"
-Title.TextColor3 = Color3.fromRGB(255, 215, 0)
-Title.Font = Enum.Font.GothamBold
-Title.TextSize = 20
-Title.TextXAlignment = Enum.TextXAlignment.Left
-Title.Active = true
-Title.Parent = MainFrame
-
-local CloseBtn = Instance.new("TextButton")
-CloseBtn.Size = UDim2.new(0, 30, 0, 30)
-CloseBtn.Position = UDim2.new(1, -40, 0, 5)
-CloseBtn.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
-CloseBtn.Text = "X"
-CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-CloseBtn.Font = Enum.Font.GothamBold
-CloseBtn.TextSize = 18
-CloseBtn.Parent = MainFrame
-Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 8)
-
--- // KAYDIRILABİLİR ALAN (SCROLLING FRAME) //
-local ScrollFrame = Instance.new("ScrollingFrame")
-ScrollFrame.Size = UDim2.new(1, -10, 1, -50)
-ScrollFrame.Position = UDim2.new(0, 5, 0, 40)
-ScrollFrame.BackgroundTransparency = 1
-ScrollFrame.ScrollBarThickness = 6
-ScrollFrame.ScrollBarImageColor3 = Color3.fromRGB(0, 200, 255)
-ScrollFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
-ScrollFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
-ScrollFrame.Parent = MainFrame
-
-local UIListLayout = Instance.new("UIListLayout")
-UIListLayout.Padding = UDim.new(0, 10)
-UIListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
-UIListLayout.Parent = ScrollFrame
-
--- // MODÜL VE KEYBIND OLUŞTURUCU //
-local function CreateModule(name, hasSlider, startValue, maxValue)
-    local Frame = Instance.new("Frame")
-    Frame.Size = UDim2.new(1, -20, 0, hasSlider and 85 or 50)
-    Frame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
-    Frame.BackgroundTransparency = 0.4
-    Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 8)
-
-    local Label = Instance.new("TextLabel")
-    Label.Size = UDim2.new(0, 150, 0, 30)
-    Label.Position = UDim2.new(0, 15, 0, 10)
-    Label.BackgroundTransparency = 1
-    Label.Text = name
-    Label.TextColor3 = Color3.fromRGB(255, 255, 255)
-    Label.Font = Enum.Font.GothamSemibold
-    Label.TextSize = 15
-    Label.TextXAlignment = Enum.TextXAlignment.Left
-    Label.Parent = Frame
-
-    -- Tuş Atama Butonu
-    local KeybindBtn = Instance.new("TextButton")
-    KeybindBtn.Size = UDim2.new(0, 60, 0, 30)
-    KeybindBtn.Position = UDim2.new(1, -135, 0, 10)
-    KeybindBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
-    KeybindBtn.Text = "[ + ]"
-    KeybindBtn.TextColor3 = Color3.fromRGB(0, 200, 255)
-    KeybindBtn.Font = Enum.Font.GothamBold
-    KeybindBtn.TextSize = 13
-    KeybindBtn.Parent = Frame
-    Instance.new("UICorner", KeybindBtn).CornerRadius = UDim.new(0, 6)
-
-    -- Aç/Kapat Butonu
-    local ToggleBtn = Instance.new("TextButton")
-    ToggleBtn.Size = UDim2.new(0, 50, 0, 30)
-    ToggleBtn.Position = UDim2.new(1, -65, 0, 10)
-    ToggleBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
-    ToggleBtn.Text = "OFF"
-    ToggleBtn.TextColor3 = Color3.fromRGB(255, 80, 80)
-    ToggleBtn.Font = Enum.Font.GothamBold
-    ToggleBtn.TextSize = 14
-    ToggleBtn.Parent = Frame
-    Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(0, 6)
-
-    local SliderParts = {}
-    if hasSlider then
-        -- Slider Bar Arka Plan
-        local SBar = Instance.new("Frame")
-        SBar.Size = UDim2.new(1, -85, 0, 10)
-        SBar.Position = UDim2.new(0, 15, 0, 55)
-        SBar.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
-        SBar.Active = true
-        SBar.Parent = Frame
-        Instance.new("UICorner", SBar).CornerRadius = UDim.new(1, 0)
-
-        -- Slider Dolgu
-        local SFill = Instance.new("Frame")
-        SFill.Size = UDim2.new(startValue / maxValue, 0, 1, 0)
-        SFill.BackgroundColor3 = Color3.fromRGB(0, 200, 255)
-        SFill.Parent = SBar
-        Instance.new("UICorner", SFill).CornerRadius = UDim.new(1, 0)
-
-        -- Slider Topçuk
-        local SKnob = Instance.new("Frame")
-        SKnob.Size = UDim2.new(0, 20, 0, 20)
-        SKnob.Position = UDim2.new(1, -10, 0.5, -10)
-        SKnob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-        SKnob.Active = true
-        SKnob.Parent = SFill
-        Instance.new("UICorner", SKnob).CornerRadius = UDim.new(1, 0)
-
-        -- Hız Kutusu
-        local SInput = Instance.new("TextBox")
-        SInput.Size = UDim2.new(0, 50, 0, 25)
-        SInput.Position = UDim2.new(1, -65, 0, 48)
-        SInput.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-        SInput.Text = tostring(startValue)
-        SInput.TextColor3 = Color3.fromRGB(0, 200, 255)
-        SInput.Font = Enum.Font.GothamBold
-        SInput.TextSize = 13
-        SInput.Parent = Frame
-        Instance.new("UICorner", SInput).CornerRadius = UDim.new(0, 6)
-
-        SliderParts = {Bar = SBar, Fill = SFill, Knob = SKnob, Input = SInput}
-    end
-
-    return Frame, ToggleBtn, SliderParts, KeybindBtn
+-- Akıcı Geçişler İçin Animasyon Fonksiyonu
+local function animateButton(bgColor, strokeColor, text)
+    desyncBtn.Text = text
+    tweenService:Create(desyncBtn, TweenInfo.new(0.3, Enum.EasingStyle.Quad), {BackgroundColor3 = bgColor}):Play()
+    tweenService:Create(btnStroke, TweenInfo.new(0.3, Enum.EasingStyle.Quad), {Color = strokeColor}):Play()
 end
 
--- Modülleri Arayüze Ekleme
-local FlyMod, FlyToggle, FlySlider, FlyKey = CreateModule("Fly (Uçma)", true, flySpeed, maxFlySpeed)
-FlyMod.Parent = ScrollFrame
+local isDesynced = false
+local fakeChar = nil
+local realCharacterName = player.Name
 
-local SpeedMod, SpeedToggle, SpeedSlider, SpeedKey = CreateModule("WalkSpeed (Hız)", true, walkSpeed, maxWalkSpeed)
-SpeedMod.Parent = ScrollFrame
-
-local JumpMod, JumpToggle, _, JumpKey = CreateModule("Infinite Jump", false)
-JumpMod.Parent = ScrollFrame
-
-local Spacer = Instance.new("Frame")
-Spacer.Size = UDim2.new(1,0,0,10)
-Spacer.BackgroundTransparency = 1
-Spacer.Parent = ScrollFrame
-
--- // MENÜ SÜRÜKLEME KODU (SADECE BAŞLIK İLE ÇALIŞIR) //
-local draggingUI = false
-local dragInput, mousePos, framePos
-
-Title.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        draggingUI = true
-        mousePos = input.Position
-        framePos = MainFrame.Position
-        input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End then draggingUI = false end
-        end)
-    end
-end)
-
-Title.InputChanged:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-        dragInput = input
-    end
-end)
-
-UserInputService.InputChanged:Connect(function(input)
-    if input == dragInput and draggingUI then
-        local delta = input.Position - mousePos
-        MainFrame.Position = UDim2.new(framePos.X.Scale, framePos.X.Offset + delta.X, framePos.Y.Scale, framePos.Y.Offset + delta.Y)
-    end
-end)
-
--- // SLIDER MANTIĞI //
-local function SetupSlider(SliderObj, maxValue, callback)
-    local sliding = false
-
-    local function startSliding(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            sliding = true
+desyncBtn.MouseButton1Click:Connect(function()
+    isDesynced = not isDesynced
+    local char = player.Character
+    
+    if isDesynced then
+        if not char or not char:FindFirstChild("HumanoidRootPart") then
+            isDesynced = false
+            return
         end
-    end
-
-    SliderObj.Knob.InputBegan:Connect(startSliding)
-    SliderObj.Bar.InputBegan:Connect(startSliding)
-
-    UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            sliding = false
-        end
-    end)
-
-    RunService.RenderStepped:Connect(function()
-        if sliding then
-            local mouseX = UserInputService:GetMouseLocation().X
-            local barX = SliderObj.Bar.AbsolutePosition.X
-            local barSize = SliderObj.Bar.AbsoluteSize.X
-            
-            local percentage = math.clamp((mouseX - barX) / barSize, 0, 1)
-            local val = math.floor(percentage * maxValue)
-            if val < 16 then val = 16 end 
-            
-            SliderObj.Fill.Size = UDim2.new(percentage, 0, 1, 0)
-            SliderObj.Input.Text = tostring(val)
-            callback(val)
-        end
-    end)
-
-    SliderObj.Input.FocusLost:Connect(function()
-        local num = tonumber(SliderObj.Input.Text)
-        if num then
-            local val = math.clamp(math.floor(num), 16, maxValue)
-            SliderObj.Input.Text = tostring(val)
-            SliderObj.Fill.Size = UDim2.new(val / maxValue, 0, 1, 0)
-            callback(val)
-        end
-    end)
-end
-
-SetupSlider(FlySlider, maxFlySpeed, function(val) flySpeed = val end)
-SetupSlider(SpeedSlider, maxWalkSpeed, function(val) walkSpeed = val end)
-
-
--- // KEYBIND (TUŞ ATAMA) SİSTEMİ //
-local function SetupKeybind(KeyBtn, defaultKey, actionFunc)
-    local currentKey = defaultKey
-    local isBinding = false
-
-    if currentKey then KeyBtn.Text = "[ "..currentKey.Name.." ]" end
-
-    KeyBtn.MouseButton1Click:Connect(function()
-        isBinding = true
-        KeyBtn.Text = "..."
-        KeyBtn.TextColor3 = Color3.fromRGB(255, 255, 0)
-    end)
-
-    local conn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
-        if isBinding then
-            if input.UserInputType == Enum.UserInputType.Keyboard then
-                if input.KeyCode == Enum.KeyCode.Backspace or input.KeyCode == Enum.KeyCode.Escape then
-                    currentKey = nil
-                    KeyBtn.Text = "[ + ]"
-                    KeyBtn.TextColor3 = Color3.fromRGB(0, 200, 255)
-                else
-                    currentKey = input.KeyCode
-                    KeyBtn.Text = "[ "..currentKey.Name.." ]"
-                    KeyBtn.TextColor3 = Color3.fromRGB(0, 200, 255)
-                end
-                isBinding = false
-            end
-        elseif currentKey and input.KeyCode == currentKey and not gameProcessed then
-            actionFunc() -- Atanan tuşa basıldığında fonksiyonu çalıştır
-        end
-    end)
-    table.insert(eventConnections, conn)
-end
-
--- // ÖZELLİK FONKSİYONLARI //
-
--- 1. FLY SİSTEMİ
-local function UpdateFly()
-    local char = LocalPlayer.Character
-    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
-    local HRP = char.HumanoidRootPart
-    local Humanoid = char:FindFirstChildOfClass("Humanoid")
-
-    if isFlying then
-        FlyToggle.Text = "ON"; FlyToggle.TextColor3 = Color3.fromRGB(80, 255, 80)
-        Humanoid.PlatformStand = true
-
-        if HRP:FindFirstChild("FlyAttachment") then HRP.FlyAttachment:Destroy() end
-        if HRP:FindFirstChild("FlyLinear") then HRP.FlyLinear:Destroy() end
-        if HRP:FindFirstChild("FlyAlign") then HRP.FlyAlign:Destroy() end
-
-        local attachment = Instance.new("Attachment", HRP); attachment.Name = "FlyAttachment"
-        local lv = Instance.new("LinearVelocity", HRP)
-        lv.Name = "FlyLinear"; lv.Attachment0 = attachment
-        lv.MaxForce = math.huge; lv.VectorVelocity = Vector3.new(0, 0, 0); lv.RelativeTo = Enum.ActuatorRelativeTo.World
-
-        local align = Instance.new("AlignOrientation", HRP)
-        align.Name = "FlyAlign"; align.Attachment0 = attachment
-        align.Mode = Enum.OrientationAlignmentMode.OneAttachment; align.MaxTorque = math.huge; align.CFrame = workspace.CurrentCamera.CFrame
-
-        flyLoop = RunService.RenderStepped:Connect(function()
-            local cam = workspace.CurrentCamera
-            align.CFrame = cam.CFrame
-
-            local moveDir = Vector3.new(0,0,0)
-            if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + cam.CFrame.LookVector end
-            if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - cam.CFrame.LookVector end
-            if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + cam.CFrame.RightVector end
-            if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - cam.CFrame.RightVector end
-            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir = moveDir + Vector3.new(0, 1, 0) end
-            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then moveDir = moveDir - Vector3.new(0, 1, 0) end
-
-            if moveDir.Magnitude > 0 then moveDir = moveDir.Unit end
-            lv.VectorVelocity = moveDir * flySpeed
-        end)
-    else
-        FlyToggle.Text = "OFF"; FlyToggle.TextColor3 = Color3.fromRGB(255, 80, 80)
-        Humanoid.PlatformStand = false
-        Humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
         
-        if HRP:FindFirstChild("FlyAttachment") then HRP.FlyAttachment:Destroy() end
-        if HRP:FindFirstChild("FlyLinear") then HRP.FlyLinear:Destroy() end
-        if HRP:FindFirstChild("FlyAlign") then HRP.FlyAlign:Destroy() end
-        if flyLoop then flyLoop:Disconnect() end
-        HRP.AssemblyLinearVelocity = Vector3.new(0, 0, 0) 
-    end
-end
-
-local function ToggleFlyState() isFlying = not isFlying; UpdateFly() end
-FlyToggle.MouseButton1Click:Connect(ToggleFlyState)
-SetupKeybind(FlyKey, Enum.KeyCode.F, ToggleFlyState) -- Fly varsayılan tuşu F
-
--- 2. WALKSPEED SİSTEMİ
-local function UpdateSpeed()
-    if isSpeedEnabled then
-        SpeedToggle.Text = "ON"; SpeedToggle.TextColor3 = Color3.fromRGB(80, 255, 80)
-        speedLoop = RunService.RenderStepped:Connect(function()
-            local char = LocalPlayer.Character
-            if char and char:FindFirstChild("Humanoid") then
-                char.Humanoid.WalkSpeed = walkSpeed
-            end
-        end)
+        -- Aktif Olduğundaki Şık Görünüm (Koyu Yeşil / Neon Yeşil Çerçeve)
+        animateButton(Color3.fromRGB(15, 50, 30), Color3.fromRGB(0, 255, 120), "Desync: ON")
+        
+        -- RakNet / Clone Desync Altyapısı
+        char.Archivable = true
+        fakeChar = char:Clone()
+        fakeChar.Name = "DesyncClone"
+        fakeChar.Parent = workspace
+        
+        -- Orijinal karakteri sunucuda tamamen sabitle (Dışarıdan bakanlar seni orada donmuş görür)
+        char.HumanoidRootPart.Anchored = true
+        
+        -- Kamerayı klona bağla ve kontrolü klona ver
+        workspace.CurrentCamera.CameraSubject = fakeChar:FindFirstChild("Humanoid")
+        player.Character = fakeChar
+        
     else
-        SpeedToggle.Text = "OFF"; SpeedToggle.TextColor3 = Color3.fromRGB(255, 80, 80)
-        if speedLoop then speedLoop:Disconnect() end
-        local char = LocalPlayer.Character
-        if char and char:FindFirstChild("Humanoid") then char.Humanoid.WalkSpeed = 16 end
-    end
-end
-
-local function ToggleSpeedState() isSpeedEnabled = not isSpeedEnabled; UpdateSpeed() end
-SpeedToggle.MouseButton1Click:Connect(ToggleSpeedState)
-SetupKeybind(SpeedKey, Enum.KeyCode.Z, ToggleSpeedState) -- Speed varsayılan tuşu Z
-
--- 3. INFINITE JUMP SİSTEMİ
-local function UpdateJump()
-    if isInfJumpEnabled then
-        JumpToggle.Text = "ON"; JumpToggle.TextColor3 = Color3.fromRGB(80, 255, 80)
-        infJumpConnection = UserInputService.JumpRequest:Connect(function()
-            local char = LocalPlayer.Character
-            if char and char:FindFirstChild("Humanoid") then
-                char.Humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+        -- Kapandığındaki Orijinal Görünüm
+        animateButton(Color3.fromRGB(35, 35, 42), Color3.fromRGB(80, 80, 90), "Desync: OFF")
+        
+        if fakeChar then
+            local realChar = nil
+            for _, v in pairs(workspace:GetChildren()) do
+                if v.Name == realCharacterName and v ~= fakeChar then
+                    realChar = v
+                    break
+                end
             end
-        end)
-    else
-        JumpToggle.Text = "OFF"; JumpToggle.TextColor3 = Color3.fromRGB(255, 80, 80)
-        if infJumpConnection then infJumpConnection:Disconnect() end
+            
+            if realChar and realChar:FindFirstChild("HumanoidRootPart") then
+                player.Character = realChar
+                workspace.CurrentCamera.CameraSubject = realChar:FindFirstChild("Humanoid")
+                realChar.HumanoidRootPart.Anchored = false
+            end
+            
+            fakeChar:Destroy()
+            fakeChar = nil
+        end
     end
-end
-
-local function ToggleJumpState() isInfJumpEnabled = not isInfJumpEnabled; UpdateJump() end
-JumpToggle.MouseButton1Click:Connect(ToggleJumpState)
-SetupKeybind(JumpKey, nil, ToggleJumpState) -- Varsayılan tuş yok (boş gelir)
-
--- // KAPATMA BÖLÜMÜ //
-CloseBtn.MouseButton1Click:Connect(function()
-    isFlying = false; UpdateFly()
-    isSpeedEnabled = false; UpdateSpeed()
-    isInfJumpEnabled = false; UpdateJump()
-    
-    -- Bağlanmış Keybind'ları temizle
-    for _, conn in ipairs(eventConnections) do
-        if conn then conn:Disconnect() end
-    end
-    
-    ScreenGui:Destroy()
 end)
